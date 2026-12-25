@@ -3,6 +3,8 @@ plugins {
     id "me.shedaniel.unified-publishing"
 }
 
+evaluationDependsOn(":common")
+
 loom {
     accessWidenerPath = project(":common").loom.accessWidenerPath
 
