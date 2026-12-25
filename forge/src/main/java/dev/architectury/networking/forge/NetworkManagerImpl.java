@@ -90,9 +90,9 @@ public class NetworkManagerImpl {
     static final ResourceLocation SYNC_IDS = new ResourceLocation("architectury:sync_ids");
     static final EventNetworkChannel CHANNEL = NetworkRegistry.newEventChannel(CHANNEL_ID, () -> "1", version -> true, version -> true);
     static final Map<ResourceLocation, NetworkReceiver> S2C = Maps.newHashMap();
-    static final Map<ResourceLocation, NetworkReceiver> C2S = Maps.newHashMap();
+    static final Map<ResourceLocation, NetworkReceiver> C2S = Collections.synchronizedMap(Maps.newHashMap());
     static final Map<ResourceLocation, PacketTransformer> S2C_TRANSFORMERS = Maps.newHashMap();
-    static final Map<ResourceLocation, PacketTransformer> C2S_TRANSFORMERS = Maps.newHashMap();
+    static final Map<ResourceLocation, PacketTransformer> C2S_TRANSFORMERS = Collections.synchronizedMap(Maps.newHashMap());
     static final Set<ResourceLocation> serverReceivables = Sets.newHashSet();
     private static final Multimap<Player, ResourceLocation> clientReceivables = Multimaps.newMultimap(Maps.newHashMap(), Sets::newHashSet);
     
@@ -168,9 +168,11 @@ public class NetworkManagerImpl {
     
     public static void registerC2SReceiver(ResourceLocation id, List<PacketTransformer> packetTransformers, NetworkReceiver receiver) {
         LOGGER.info("Registering C2S receiver with id {}", id);
-        C2S.put(id, receiver);
         PacketTransformer transformer = PacketTransformer.concat(packetTransformers);
-        C2S_TRANSFORMERS.put(id, transformer);
+        synchronized (C2S) {
+            C2S.put(id, receiver);
+            C2S_TRANSFORMERS.put(id, transformer);
+        }
     }
     
     public static boolean canServerReceive(ResourceLocation id) {
@@ -186,7 +188,10 @@ public class NetworkManagerImpl {
     }
     
     static FriendlyByteBuf sendSyncPacket(Map<ResourceLocation, NetworkReceiver> map) {
-        List<ResourceLocation> availableIds = Lists.newArrayList(map.keySet());
+        List<ResourceLocation> availableIds;
+        synchronized (map) {
+            availableIds = Lists.newArrayList(map.keySet());
+        }
         FriendlyByteBuf packetBuffer = new FriendlyByteBuf(Unpooled.buffer());
         packetBuffer.writeInt(availableIds.size());
         for (ResourceLocation availableId : availableIds) {
